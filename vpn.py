@@ -18,6 +18,13 @@ class VPNApp:
         self.kill_switch_active = False
         self.setup_ui()
         self.fetch_ip()
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    def on_close(self):
+        # Closing the window with the kill switch on would leave all
+        # internet blocked, so always undo it and stop OpenVPN first.
+        self.disconnect_vpn()
+        self.root.destroy()
 
     def setup_ui(self):
         tk.Label(self.root, text="SECUREVPN",
@@ -98,10 +105,12 @@ class VPNApp:
             lambda e: self.canvas.configure(cursor=""))
 
     def toggle_vpn(self, event=None):
-        if not self.connected:
-            self.connect_vpn()
-        else:
+        # After a drop the kill switch blocks outbound traffic, so OpenVPN
+        # couldn't reconnect anyway. Clicking then restores the internet.
+        if self.connected or self.kill_switch_active:
             self.disconnect_vpn()
+        else:
+            self.connect_vpn()
 
     def connect_vpn(self):
         self.status_var.set("CONNECTING...")
@@ -120,6 +129,14 @@ class VPNApp:
             return
 
         config_path = os.path.join(folder, ovpn_files[0])
+        pass_path = os.path.join(folder, "pass.txt")
+
+        if not os.path.exists(pass_path):
+            self.root.after(0, lambda: self.status_var.set("NO pass.txt FOUND"))
+            self.root.after(0, lambda: self.status_label.config(fg="#ff3355"))
+            self.root.after(0, lambda: self.ip_var.set(
+                "Copy pass.example.txt to pass.txt"))
+            return
 
         try:
             flags = 0
@@ -129,7 +146,7 @@ class VPNApp:
             self.vpn_process = subprocess.Popen(
                 [r"C:\Program Files\OpenVPN\bin\openvpn.exe",
                  "--config", config_path,
-                 "--auth-user-pass", os.path.join(folder, "pass.txt")],
+                 "--auth-user-pass", pass_path],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 creationflags=flags)

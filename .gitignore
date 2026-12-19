@@ -1,0 +1,6 @@
+# Credentials and server configs: download your own (see README)
+pass.txt
+*.ovpn
+
+__pycache__/
+*.pyc
